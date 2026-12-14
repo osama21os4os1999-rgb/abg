@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Advanced ABG Analyzer</title>
+<meta name="claude:search" content="A blood gas (ABG) analyzer. Enter pH, PaCO2, PaO2, FiO2 and optional electrolytes to get acid-base interpretation, compensation, mixed disorder hints, P/F ratio and anion gap. Dark medical theme. For education only.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1424">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0b1424;--panel:#142238;--primary:#19b9e6;--text:#e8f1fa;--muted:#91a5bc;--border:#263b55;--green:#20c997;--yellow:#f5b942;--red:#f05b65;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(120deg,#102c4a,#123e60);padding:26px 20px;border-bottom:1px solid var(--border)}
+header h1{margin:0;font-size:26px;color:#fff}
+header p{color:#9bcde5;margin:6px 0 0}
+main{max-width:1000px;margin:24px auto;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px}
+.wide{grid-column:1/-1}
+h2{color:var(--primary);font-size:18px;margin:0 0 14px}
+label{display:block;color:var(--muted);font-weight:bold;margin-top:8px;font-size:14px}
+input,select{width:100%;padding:12px;margin:6px 0 10px;background:#0b192c;border:1px solid var(--border);border-radius:8px;color:#fff;font-size:16px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{width:100%;padding:14px;border:none;border-radius:9px;background:linear-gradient(120deg,#078ec1,#19b9e6);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--muted);margin-top:10px}
+#results{line-height:1.7;overflow-wrap:anywhere}
+#results .k{color:var(--muted);font-size:13px;margin-top:12px}
+#results .v{font-size:16px}
+#results hr{border:0;border-top:1px solid var(--border);margin:14px 0}
+.alarm{font-size:20px;font-weight:bold;margin:6px 0 10px}
+.note{color:var(--muted);font-size:12px}
+.err{color:var(--red)}
+footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid var(--border);font-size:13px}
+@media(max-width:650px){main{grid-template-columns:1fr}header h1{font-size:22px}}
+</style>
+</head>
+<body>
+<header><h1>Advanced ABG Analyzer</h1><p>Blood gas interpretation for learning</p></header>
+<main>
+<section class="card">
+<h2>Patient</h2>
+<label for="patient">Name</label><input id="patient" placeholder="Patient name">
+<label for="age">Age</label><input id="age" type="number" inputmode="numeric" placeholder="Years">
+<label for="sample">Sample type</label>
+<select id="sample"><option value="art">Arterial</option><option value="ven">Venous</option></select>
+</section>
+
+<section class="card">
+<h2>Blood gas</h2>
+<div class="row">
+<div><label for="ph">pH</label><input id="ph" type="number" step="0.01" inputmode="decimal" value="7.40"></div>
+<div><label for="co2">PaCO2 (mmHg)</label><input id="co2" type="number" inputmode="decimal" value="40"></div>
+<div><label for="o2">PaO2 (mmHg)</label><input id="o2" type="number" inputmode="decimal" value="95"></div>
+<div><label for="fio2">FiO2 (%)</label><input id="fio2" type="number" inputmode="decimal" value="21"></div>
+</div>
+</section>
+
+<section class="card wide">
+<h2>Electrolytes (optional, for anion gap)</h2>
+<div class="row" style="grid-template-columns:repeat(3,1fr)">
+<div><label for="na">Na (mmol/L)</label><input id="na" type="number" inputmode="decimal"></div>
+<div><label for="cl">Cl (mmol/L)</label><input id="cl" type="number" inputmode="decimal"></div>
+<div><label for="alb">Albumin (g/dL)</label><input id="alb" type="number" step="0.1" inputmode="decimal"></div>
+</div>
+<button id="go">Analyze results</button>
+<button id="reset" class="ghost">Reset values</button>
+</section>
+
+<section class="card wide">
+<h2>Analysis</h2>
+<div id="results">Enter the values and select Analyze results.</div>
+</section>
+</main>
+<footer>Educational use only. Not for clinical decisions.</footer>
+
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var out=$("results");
+
+function num(id){var s=$(id).value.trim();return s===""?null:Number(s)}
+
+function add(label,value,cls){
+  var k=document.createElement("div");k.className="k";k.textContent=label;
+  var v=document.createElement("div");v.className="v";v.textContent=value;
+  if(cls)v.style.color=cls;
+  out.appendChild(k);out.appendChild(v);
+}
+function hr(){out.appendChild(document.createElement("hr"))}
+
+function analyze(){
+  var ph=num("ph"),co2=num("co2"),o2=num("o2"),fio2=num("fio2");
+  var na=num("na"),cl=num("cl"),alb=num("alb");
+  var venous=$("sample").value==="ven";
+  out.textContent="";
+
+  if([ph,co2,o2].some(function(x){return x===null||!isFinite(x)})||ph<6.8||ph>7.8||co2<10||co2>100||o2<0||o2>500){
+    var e=document.createElement("span");e.className="err";
+    e.textContent="Invalid input. pH must be 6.8–7.8, PaCO2 10–100, PaO2 0–500.";
+    out.appendChild(e);return;
+  }
+
+  var hco3=0.03*co2*Math.pow(10,ph-6.1);
+  var be=0.9287*(hco3-24.4+14.83*(ph-7.4));
+  var phStatus=ph<7.35?"Acidemia":ph>7.45?"Alkalemia":"Normal pH";
+  var disorder="No acid-base disorder identified",comp="Not applicable",mixed="No mixed disorder suggested";
+
+  if(ph<7.35){
+    if(co2>45&&hco3<22){disorder="Mixed respiratory and metabolic acidosis";mixed="Both components are acidifying";}
+    else if(co2>45){
+      disorder="Respiratory acidosis";
+      var a=24+(co2-40)/10,c=24+3.5*(co2-40)/10;
+      comp="Expected HCO3: acute "+a.toFixed(1)+", chronic "+c.toFixed(1);
+      mixed=hco3<a-2?"Possible additional metabolic acidosis":hco3>c+2?"Possible additional metabolic alkalosis":"Consistent with acute or chronic compensation; use clinical history";
+    }else if(hco3<22){
+      disorder="Metabolic acidosis";
+      var w=1.5*hco3+8;
+      comp="Winter's expected PaCO2: "+w.toFixed(1)+" ± 2 mmHg";
+      mixed=co2<w-2?"Possible additional respiratory alkalosis":co2>w+2?"Possible additional respiratory acidosis":"Respiratory compensation is appropriate";
+    }else{disorder="Acidemia without a clear primary disorder (borderline values)";mixed="Review clinically";}
+  }else if(ph>7.45){
+    if(co2<35&&hco3>26){disorder="Mixed respiratory and metabolic alkalosis";mixed="Both components are alkalinizing";}
+    else if(co2<35){
+      disorder="Respiratory alkalosis";
+      var a2=24-2*(40-co2)/10,c2=24-4*(40-co2)/10;
+      comp="Expected HCO3: acute "+a2.toFixed(1)+", chronic "+c2.toFixed(1);
+      mixed=hco3>a2+2?"Possible additional metabolic alkalosis":hco3<c2-2?"Possible additional metabolic acidosis":"Consistent with acute or chronic compensation; use clinical history";
+    }else if(hco3>26){
+      disorder="Metabolic alkalosis";
+      var ex=40+0.7*(hco3-24);
+      comp="Expected PaCO2: about "+ex.toFixed(1)+" ± 5 mmHg";
+      mixed=co2<ex-5?"Possible additional respiratory alkalosis":co2>ex+5?"Possible additional respiratory acidosis":"Respiratory compensation is appropriate";
+    }else{disorder="Alkalemia without a clear primary disorder (borderline values)";mixed="Review clinically";}
+  }else if(co2>45||co2<35||hco3<22||hco3>26){
+    disorder="Normal pH with abnormal PaCO2 or HCO3";
+    mixed="Possible compensated or mixed disorder (opposing processes may offset pH)";
+  }
+
+  // Oxygenation
+  var oxy,pf=null;
+  if(venous){oxy="Venous sample: PaO2 is not interpreted";}
+  else{
+    oxy=o2<60?"Severe hypoxemia":o2<80?"Low PaO2":"PaO2 within reference range";
+    if(fio2!==null&&isFinite(fio2)&&fio2>=21&&fio2<=100){
+      pf=o2/(fio2/100);
+    }
+  }
+
+  // Anion gap
+  var agText=null;
+  if(na!==null&&cl!==null&&isFinite(na)&&isFinite(cl)){
+    var ag=na-cl-hco3;
+    agText="Anion gap: "+ag.toFixed(1)+" (reference about 8–12)";
+    if(alb!==null&&isFinite(alb)){
+      var cag=ag+2.5*(4-alb);
+      agText+="; albumin-corrected: "+cag.toFixed(1);
+      ag=cag;
+    }
+    if(ag>12)agText+=". Elevated: consider high anion gap metabolic acidosis";
+  }
+
+  // Alarm
+  var abn=(ph<7.35||ph>7.45?1:0)+(co2<35||co2>45?1:0)+(!venous&&o2<80?1:0);
+  var alarm="NORMAL",col="var(--green)";
+  if(abn>0){alarm="WARNING";col="var(--yellow)";}
+  if(ph<7.20||ph>7.60||co2>70||(!venous&&o2<60)){alarm="HIGH PRIORITY REVIEW";col="var(--red)";}
+
+  var name=$("patient").value.trim(),age=$("age").value.trim();
+  if(name||age){add("Patient",(name||"Unnamed")+(age?", "+age+" years":""));hr();}
+  var al=document.createElement("div");al.className="alarm";al.style.color=col;al.textContent=alarm;out.appendChild(al);
+
+  add("pH status",phStatus+" ("+ph.toFixed(2)+")");
+  add("HCO3 (calculated)",hco3.toFixed(1)+" mmol/L");
+  add("Base excess (approx.)",be.toFixed(1)+" mmol/L");
+  hr();
+  add("Primary disorder",disorder);
+  add("Compensation",comp);
+  add("Mixed disorder assessment",mixed);
+  if(agText){add("Anion gap",agText);}
+  hr();
+  add("Oxygenation",oxy);
+  if(pf!==null){
+    var pfT=pf<100?"severe impairment":pf<200?"moderate impairment":pf<300?"mild impairment":"no impairment by this index";
+    add("PaO2/FiO2 ratio",pf.toFixed(0)+" ("+pfT+")");
+  }
+  add("PaCO2",co2+" mmHg");
+  var n=document.createElement("p");n.className="note";
+  n.textContent="Educational prototype. Interpret together with clinical history, lactate, and other labs.";
+  out.appendChild(n);
+}
+
+$("go").addEventListener("click",analyze);
+$("reset").addEventListener("click",function(){
+  $("ph").value="7.40";$("co2").value="40";$("o2").value="95";$("fio2").value="21";
+  ["na","cl","alb","patient","age"].forEach(function(i){$(i).value=""});
+  $("sample").value="art";
+  out.textContent="Enter the values and select Analyze results.";
+});
+})();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
+</script>
+</body>
+</html>
